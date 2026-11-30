@@ -1116,7 +1116,7 @@ int main() {
 		if (g_ds7remoting_success) {
 			PIPCObjInterface ds7remoting = IPCObjectGetInterface();
 			if (ds7remoting) {
-				ds7remoting->SetTraceLevel(1 | 2 | 4 | 8);
+				ds7remoting->SetTraceLevel(1); // | 2 | 4 | 8);
 
 				g_api_handles.push_back(SetCallback(Process_CameraBayerFilterImage));
 				g_api_handles.push_back(SetCallback(Process_CameraJpegImage));
@@ -1166,7 +1166,7 @@ int main() {
 
 
 
-	g_configuration._frames_acquisition_mode = 1;
+	//g_configuration._frames_acquisition_mode = 1;
 
 	g_bCalibrationExists = CalibrationFileExists();
 
@@ -1206,7 +1206,7 @@ int main() {
 	}
 
 
-	QueueWorkItem(SendTestRequest);
+	//QueueWorkItem(SendTestRequest);
 
 
 	int time_average = 0;

@@ -8,6 +8,9 @@
 
 #include "OleDate.h"
 
+#include "rds7connector\Xrds7data.h"
+
+
 
 #pragma warning(disable : 26451 6260)
 
@@ -427,7 +430,7 @@ double FindBestAlignment(const Mat& cropIn, const Mat& strip2searchIn, const int
 	double pos = -N;
 	resultCost = std::numeric_limits<int64_t>::max();
 
-	constexpr double gapCost = 1000000;
+	constexpr double gapCost = 1;
 	constexpr double scoreWeight = 5.0;// 1;// 4;
 	constexpr double score_pivot = 3.0;// 2.95;//1.5;// 0.87;// 2.4;// 2.8;// 2.2;// 0.25;//
 
@@ -440,8 +443,6 @@ double FindBestAlignment(const Mat& cropIn, const Mat& strip2searchIn, const int
 	const int nm = M;
 	const int ni = 1;
 
-	//double pixFscore[20];
-
 	for(int j = 1; j < N; ++j) {
 		const int j_1 = j - 1;
 
@@ -451,7 +452,7 @@ double FindBestAlignment(const Mat& cropIn, const Mat& strip2searchIn, const int
 			double fscore = 0;
 			int fscore_count = 0;
 			for(int r = 1; r < (crop.rows-1); ++r) {
-				fscore += /*pixFscore[fscore_count] = */GetNormalizedDiff_Score(crop.at<cv::Vec<uchar, 3>>(r, i_1), strip2search.at<cv::Vec<uchar, 3>>(r, j_1));
+				fscore += GetNormalizedDiff_Score(crop.at<cv::Vec<uchar, 3>>(r, i_1), strip2search.at<cv::Vec<uchar, 3>>(r, j_1));
 				++fscore_count;
 			}
 			fscore /= fscore_count;
@@ -469,7 +470,7 @@ double FindBestAlignment(const Mat& cropIn, const Mat& strip2searchIn, const int
 
 			AF[i][j] = fscore;
 
-			double case1Cost = A[i_1][j_1] + gapCost * penaltyFscore;// +0.45;
+			double case1Cost = A[i_1][j_1] + gapCost * penaltyFscore;
 			double case2Cost = A[i_1][j] + (T[i_1][j] == 1 ? gapCost : T[i_1][j] == 2 ? gapCost / 3 : gapCost / 2);
 			double case3Cost = A[i][j_1] + (T[i][j_1] == 1 ? gapCost : T[i][j_1] == 3 ? gapCost / 3 : gapCost / 2);
 			if(case2Cost < case3Cost) {
@@ -5859,7 +5860,9 @@ return_t __stdcall RenderCameraImages(LPVOID lp) {
 				 */
 				auto reconstruct4Dpoints = [&](Mat& crop, int xOffset, int yOffset, bool printTrace = false) {
 
-					for(int j = 0; j < cv_points[0].size() && j < cv_points[1].size(); ++j) {
+					int min_index = std::min(cv_points[0].size(), cv_points[1].size());
+
+					for(int j = 0; j < min_index; ++j) {
 						Mat_<double> X(4, 1, 0.0);
 
 						double min_reproject_err = reconstruct4DPoint_Plain(X, cv_points[0][j], cv_points[1][j], ctl->_F, ctl->_Pl, ctl->_Pr);
@@ -5913,7 +5916,7 @@ return_t __stdcall RenderCameraImages(LPVOID lp) {
 
 				ImageScaleFactors sf = g_LoG_seedPoint.params.scaleFactors;
 
-
+				int y_drift = -4;
 
 				if (anEvent == WAIT_OBJECT_0) {
 					Point pt;
@@ -5937,8 +5940,8 @@ return_t __stdcall RenderCameraImages(LPVOID lp) {
 					disp_calc_ctl.number_of_iterations = 1;
 					disp_calc_ctl.number_of_passes = 3;// 2;// 5;
 
-					disp_calc_ctl.y_drift = 1;
-					
+					disp_calc_ctl.y_drift = y_drift;
+
 					//disp_calc_ctl.createTraceFile = true;
 
 					//disp_calc_ctl.mapResultPoint = true;
@@ -6032,7 +6035,10 @@ return_t __stdcall RenderCameraImages(LPVOID lp) {
 
 
 					points4D.resize(0);
+					std::vector<std::vector<ReconstructedPoint>> lines4D;
 
+					bool createTraceFile = false;
+					bool requestDraw3dLines = true;
 
 					for(int y = 0; y < box.height; y += blurHeight) {
 						Point pt;
@@ -6054,6 +6060,8 @@ return_t __stdcall RenderCameraImages(LPVOID lp) {
 
 						disp_calc_ctl.number_of_iterations = 1;
 						disp_calc_ctl.number_of_passes = 1;
+
+						disp_calc_ctl.y_drift = y_drift;
 
 						disp_calc_ctl.mapResultPoint = false;
 
@@ -6091,14 +6099,21 @@ return_t __stdcall RenderCameraImages(LPVOID lp) {
 						int x = -1;
 						int dx = static_cast<int>(best_it.disps.size()) /40;
 
+						std::vector<ReconstructedPoint>* currentLine4D = nullptr;
+
 						for(auto pos : best_it.disps) {
 							++x;
 
 							if(pos <= 0) {
+								if(currentLine4D != nullptr) {
+									if(!currentLine4D->empty()) {
+										lines4D.emplace_back();
+										currentLine4D = &lines4D.back();
+									}
+								}
 								continue;
 							}
-
-							if(dx > 0 && (x % dx) != 0) {
+							if((dx > 0 && (x % dx) != 0)) {
 								continue;
 							}
 
@@ -6119,12 +6134,66 @@ return_t __stdcall RenderCameraImages(LPVOID lp) {
 
 							reconstruct4Dpoints(crop, best_it.ancorOffset + x, disp_calc_ctl.blurHeight / 2);
 
+							if(currentLine4D == nullptr) {
+								lines4D.emplace_back();
+								currentLine4D = &lines4D.back();
+							}
+							currentLine4D->push_back(points4D.back());
 						}
-
 
 						cv::line(crop, cv::Point(best_it.ancorOffset, 0), cv::Point(best_it.ancorOffset, crop.rows - 1), cv::Scalar(0, 255, 0));
 						cv::line(strip2search, cv::Point(best_it.pos, 0), cv::Point(best_it.pos, strip2search.rows - 1), cv::Scalar(0, 255, 0));
 
+					}
+
+					if(createTraceFile) {
+						HANDLE handle_file = (HANDLE)-1;
+						const std::string full_file_name = "VSStatistics\\lines4D_" + stringify_currentTime(true);
+						handle_file = OSWRONLYOpenFile(full_file_name + ".csv");
+
+						std::ostringstream* ostr;
+						GetOStringStream(ostr);
+
+						*ostr << "line,point,x,y,z,R,G,B\n";
+
+						for(const auto& line : lines4D) {
+							for(const auto& point : line) {
+								*ostr << (&line - &lines4D[0]) << "," << (&point - &line[0]) << "," 
+									<< point(0) << "," << -point(1) << "," << -point(2) << "," 
+									<< (int)(255*point._rgb_normalized[2]) << "," << (int)(255*point._rgb_normalized[1]) << "," << (int)(255*point._rgb_normalized[0]) << "\n";
+							}
+						}
+
+						OSAppendStringToFile(handle_file, ostr->str());
+						OSCloseFile(handle_file);
+
+						ReleaseOStringStream(ostr);
+					}
+
+					if(requestDraw3dLines) {
+						RDS7Lines3DRequest req;
+						for(const auto& line : lines4D) {
+							req._lines.emplace_back();
+							RDS7Line3D& reqLine = req._lines.back();
+							for(const auto& point : line) {
+								reqLine._points.emplace_back();
+								RDS7Point3D& reqPoint = reqLine._points.back();
+								reqPoint._coords[0] = point(0);
+								reqPoint._coords[1] = -point(1);
+								reqPoint._coords[2] = -point(2);
+								reqPoint._rgb[0] = (int)(255 * point._rgb_normalized[2]);
+								reqPoint._rgb[1] = (int)(255 * point._rgb_normalized[1]);
+								reqPoint._rgb[2] = (int)(255 * point._rgb_normalized[0]);
+							}
+						}
+						RDS7DataResponse resp;
+						if(QueryObject(req, resp)) {
+							std::ostringstream* ostr = nullptr;
+							GetOStringStream(ostr);
+							*ostr << __FUNCTION__ << ' ' << "line:" << __LINE__ << ' ' << "got response" << ' ' << resp._request_name << std::endl;
+							IPCLog(ostr->str());
+							ReleaseOStringStream(ostr);
+						}
 					}
 
 					break;
@@ -6140,7 +6209,7 @@ return_t __stdcall RenderCameraImages(LPVOID lp) {
 					box.width /= sf.fx;
 					box.height /= sf.fy;
 					rectangle(undistorted[iWin], box, cv::Scalar(0, 255, 0), 3);
-					//image_delay_acquisition = true;
+					image_delay_acquisition = true;
 
 					break;
 				}
