@@ -643,11 +643,12 @@ void BuildIdealChannels_Likeness(Mat& image, Point& pt, double chIdeal[3], const
 			}
 		}
 
-		for (auto& w : likeness) {
-			w /= cnt;
+		if(cnt > 0) {
+			for (auto& w : likeness) {
+				w /= cnt;
+			}
+			memcpy(chIdeal, likeness, sizeof(likeness));
 		}
-
-		memcpy(chIdeal, likeness, sizeof(likeness));
 	}
 }
 
@@ -1225,9 +1226,9 @@ bool SynchronizedGrabResults(CBaslerUsbInstantCameraArray& cameras, std::vector<
 	static bool do_execute_trigger = false;
 	static int64_t time_mark = 0;
 
+	int time_interval = (int)ceil(1000.0 / g_resultingFrameRate) + 1;
+
 	if (do_execute_trigger) {
-		int time_interval = 0;
-		time_interval = (int)ceil(1000.0 / g_resultingFrameRate) + 1;
 		do {
 			int64_t time_delta = OSDayTimeInMilliseconds() - time_mark;
 			if (time_delta < time_interval) {
@@ -1275,7 +1276,7 @@ bool SynchronizedGrabResults(CBaslerUsbInstantCameraArray& cameras, std::vector<
 	int noresponse_count = 0;
 	for (int j = 0; j < (int)cameras.GetSize(); ++j) {
 		try {
-			cameras[j].RetrieveResult(50, ptrGrabResults[j], TimeoutHandling_Return);
+			cameras[j].RetrieveResult(time_interval, ptrGrabResults[j], TimeoutHandling_Return);
 			if (ptrGrabResults[j] == NULL || !ptrGrabResults[j]->GrabSucceeded() || (int)ptrGrabResults[j]->GetCameraContext() != j) {
 				++noresponse_count;
 			}
@@ -1317,7 +1318,7 @@ bool SynchronizedGrabResults(CBaslerUsbInstantCameraArray& cameras, std::vector<
 				while (!done) {
 					CGrabResultPtr ptr;
 					try {
-						cameras[j].RetrieveResult(0, ptr, TimeoutHandling_Return);
+						cameras[j].RetrieveResult(time_interval, ptr, TimeoutHandling_Return);
 					}
 					catch (GenICam::GenericException& e) {
 						std::cerr << "Timestamp. RetrieveResult(). An exception occurred: " << e.GetDescription() << std::endl;

@@ -430,8 +430,8 @@ double FindBestAlignment(const Mat& cropIn, const Mat& strip2searchIn, const int
 	double pos = -N;
 	resultCost = std::numeric_limits<int64_t>::max();
 
-	constexpr double gapCost = 1;
-	constexpr double scoreWeight = 5.0;// 1;// 4;
+	constexpr double gapCost = 3;
+	constexpr double scoreWeight = 12.0;// 1;// 4;
 	constexpr double score_pivot = 3.0;// 2.95;//1.5;// 0.87;// 2.4;// 2.8;// 2.2;// 0.25;//
 
 	/*
@@ -464,7 +464,9 @@ double FindBestAlignment(const Mat& cropIn, const Mat& strip2searchIn, const int
 			fDiffScore_0 = std::abs(fscore - fDiffScore_0);
 			fDiffScore_1 = std::abs(fscore - fDiffScore_1);
 
-			double penaltyFscore = (1 + std::min(fDiffScore_0, fDiffScore_1)) * scoreWeight * (score_pivot - fscore);
+
+			double scaleFactor = (1 + std::min(fDiffScore_0, fDiffScore_1)) * scoreWeight;
+			double penaltyFscore = scaleFactor * (score_pivot - fscore);
 
 			AAF[i][j] = penaltyFscore;
 
@@ -5872,7 +5874,7 @@ return_t __stdcall RenderCameraImages(LPVOID lp) {
 						size_t newPointIdx = points4D.size() - 1;
 
 
-						double rgbSelected[3];
+						double rgbSelected[3] = {0, 255,0};
 						BuildIdealChannels_Likeness(crop, cv::Point(xOffset + j, yOffset), rgbSelected, 0);
 
 						auto& point4D = points4D[newPointIdx];
@@ -5916,7 +5918,7 @@ return_t __stdcall RenderCameraImages(LPVOID lp) {
 
 				ImageScaleFactors sf = g_LoG_seedPoint.params.scaleFactors;
 
-				int y_drift = -4;
+				int y_drift = -3;
 
 				if (anEvent == WAIT_OBJECT_0) {
 					Point pt;
@@ -6037,7 +6039,7 @@ return_t __stdcall RenderCameraImages(LPVOID lp) {
 					points4D.resize(0);
 					std::vector<std::vector<ReconstructedPoint>> lines4D;
 
-					bool createTraceFile = false;
+					bool createTraceFile = true;
 					bool requestDraw3dLines = true;
 
 					for(int y = 0; y < box.height; y += blurHeight) {
@@ -6132,7 +6134,7 @@ return_t __stdcall RenderCameraImages(LPVOID lp) {
 
 
 
-							reconstruct4Dpoints(crop, best_it.ancorOffset + x, disp_calc_ctl.blurHeight / 2);
+							reconstruct4Dpoints(crop, x, disp_calc_ctl.blurHeight / 2);
 
 							if(currentLine4D == nullptr) {
 								lines4D.emplace_back();
@@ -6158,7 +6160,11 @@ return_t __stdcall RenderCameraImages(LPVOID lp) {
 
 						for(const auto& line : lines4D) {
 							for(const auto& point : line) {
-								*ostr << (&line - &lines4D[0]) << "," << (&point - &line[0]) << "," 
+								if(point._rgb_normalized[0] < 0 || point._rgb_normalized[0] > 1) {
+									int dbg = 0;
+								}
+
+								*ostr << (&line - &lines4D[0]) << "," << (&point - &line[0]) << ","
 									<< point(0) << "," << -point(1) << "," << -point(2) << "," 
 									<< (int)(255*point._rgb_normalized[2]) << "," << (int)(255*point._rgb_normalized[1]) << "," << (int)(255*point._rgb_normalized[0]) << "\n";
 							}
